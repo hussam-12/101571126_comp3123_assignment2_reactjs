@@ -1,26 +1,29 @@
-const express = require('express');
+const express = require("express");
 const router = express.Router();
-const { protect } = require('../middleware/authMiddleware');
-const {
-  getAllEmployees,
-  createEmployee,
-  getEmployeeById,
-  updateEmployee,
-  deleteEmployee,
-} = require('../controllers/employeeController');
+const { protect } = require("../middleware/authMiddleware");
+const { handleProfileUpload } = require("../middleware/uploadMiddleware");
 const {
   createEmployeeValidation,
   updateEmployeeValidation,
   employeeIdParamValidation,
   employeeIdQueryValidation,
-} = require('../validators/employeeValidator');
+  searchEmployeeValidation,
+} = require("../validators/employeeValidator");
+const {
+  getAllEmployees,
+  searchEmployees,
+  createEmployee,
+  getEmployeeById,
+  updateEmployee,
+  deleteEmployee,
+} = require("../controllers/employeeController");
 
 router.use(protect);
-
-router.get('/employees', getAllEmployees);
-router.post('/employees', createEmployeeValidation, createEmployee);
-router.get('/employees/:eid', employeeIdParamValidation, getEmployeeById);
-router.put('/employees/:eid', updateEmployeeValidation, updateEmployee);
-router.delete('/employees', employeeIdQueryValidation, deleteEmployee);
+router.get("/employees/search", searchEmployeeValidation, searchEmployees);
+router.get("/employees", getAllEmployees);
+router.post("/employees", handleProfileUpload, createEmployeeValidation, createEmployee);
+router.get("/employees/:eid", employeeIdParamValidation, getEmployeeById);
+router.put("/employees/:eid", handleProfileUpload, updateEmployeeValidation, updateEmployee);
+router.delete("/employees", employeeIdQueryValidation, deleteEmployee);
 
 module.exports = router;

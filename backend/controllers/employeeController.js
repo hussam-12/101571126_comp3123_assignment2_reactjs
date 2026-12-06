@@ -1,192 +1,112 @@
-const Employee = require('../models/Employee');
-const logger = require('../utils/logger');
+const Employee = require("../models/Employee");
+const logger = require("../utils/logger");
+const { removeUploadedFile } = require("../middleware/uploadMiddleware");
 
-const getAllEmployees = async (req, res, next) => {
+const escapeRegex = (str) => str.replace(/[.*+?^$|()[\]\\]/g, "\\$&");
+
+const formatEmployee = (emp) => ({
+  employee_id: emp._id,
+  first_name: emp.first_name,
+  last_name: emp.last_name,
+  email: emp.email,
+  position: emp.position,
+  salary: emp.salary,
+  date_of_joining: emp.date_of_joining,
+  department: emp.department,
+  profile_picture: emp.profile_picture || "",
+  created_at: emp.created_at,
+  updated_at: emp.updated_at,
+});
+
+exports.getAllEmployees = async (req, res, next) => {
   try {
     const employees = await Employee.find({ user: req.user._id }).sort({ created_at: -1 });
-    logger.info(`User ${req.user.username} retrieved ${employees.length} employees`);
-
-    const formatted = employees.map((emp) => ({
-      employee_id: emp._id,
-      first_name: emp.first_name,
-      last_name: emp.last_name,
-      email: emp.email,
-      position: emp.position,
-      salary: emp.salary,
-      date_of_joining: emp.date_of_joining,
-      department: emp.department,
-      user: emp.user,
-      created_at: emp.created_at,
-      updated_at: emp.updated_at,
-    }));
-
-    return res.status(200).json(formatted);
-  } catch (error) {
-    next(error);
-  }
+    return res.status(200).json(employees.map(formatEmployee));
+  } catch (err) { next(err); }
 };
 
-const createEmployee = async (req, res, next) => {
+exports.searchEmployees = async (req, res, next) => {
   try {
-    const {
-      first_name,
-      last_name,
-      email,
-      position,
-      salary,
-      date_of_joining,
-      department,
-    } = req.body;
+    const { department, position } = req.query;
+    const filter = { user: req.user._id };
+    if (department && department.trim() !== "") filter.department = { $regex: escapeRegex(department.trim()), $options: "i" };
+    if (position && position.trim() !== "") filter.position = { $regex: escapeRegex(position.trim()), $options: "i" };
+    const employees = await Employee.find(filter).sort({ created_at: -1 });
+    logger.info("Employee search by user " + req.user._id + ": " + employees.length + " match(es)");
+    return res.status(200).json(employees.map(formatEmployee));
+  } catch (err) { next(err); }
+};
 
+exports.createEmployee = async (req, res, next) => {
+  try {
+    const { first_name, last_name, email, position, salary, date_of_joining, department } = req.body;
+    const profile_picture = req.file ? "/uploads/" + req.file.filename : "";
     const employee = await Employee.create({
-      first_name,
-      last_name,
-      email,
-      position,
-      salary,
-      date_of_joining,
-      department,
-      user: req.user._id,
+      user: req.user._id, first_name, last_name, email, position,
+      salary: Number(salary), date_of_joining, department, profile_picture,
     });
-
-    logger.info(`User ${req.user.username} created employee ${employee._id}`);
-
-    return res.status(201).json({
-      message: 'Employee created successfully.',
-      employee_id: employee._id,
-      employee,
-    });
-  } catch (error) {
-    next(error);
+    logger.info("Employee created (" + employee._id + ") by user " + req.user._id);
+    return res.status(201).json({ message: "Employee created successfully.", employee_id: employee._id, employee: formatEmployee(employee) });
+  } catch (err) {
+    if (req.file) removeUploadedFile("/uploads/" + req.file.filename);
+    next(err);
   }
 };
 
-const getEmployeeById = async (req, res, next) => {
+exports.getEmployeeById = async (req, res, next) => {
   try {
     const employee = await Employee.findById(req.params.eid);
-
-    if (!employee) {
-      return res.status(404).json({
-        status: false,
-        message: 'Employee not found.',
-      });
-    }
-
+    if (!employee) return res.status(404).json({ status: false, message: "Employee not found." });
     if (employee.user.toString() !== req.user._id.toString()) {
-      logger.warn(
-        `Authorization denied: User ${req.user.username} attempted to view employee ${employee._id} owned by ${employee.user}`
-      );
-      return res.status(403).json({
-        status: false,
-        message: 'Forbidden: You do not have permission to access this employee.',
-      });
+      logger.warn("Unauthorized read attempt on employee " + req.params.eid + " by user " + req.user._id);
+      return res.status(403).json({ status: false, message: "Access denied. You do not own this employee record." });
     }
-
-    logger.info(`User ${req.user.username} retrieved employee ${employee._id}`);
-
-    return res.status(200).json({
-      employee_id: employee._id,
-      first_name: employee.first_name,
-      last_name: employee.last_name,
-      email: employee.email,
-      position: employee.position,
-      salary: employee.salary,
-      date_of_joining: employee.date_of_joining,
-      department: employee.department,
-      user: employee.user,
-      created_at: employee.created_at,
-      updated_at: employee.updated_at,
-    });
-  } catch (error) {
-    next(error);
-  }
+    return res.status(200).json(formatEmployee(employee));
+  } catch (err) { next(err); }
 };
 
-const updateEmployee = async (req, res, next) => {
+exports.updateEmployee = async (req, res, next) => {
   try {
     const employee = await Employee.findById(req.params.eid);
-
     if (!employee) {
-      return res.status(404).json({
-        status: false,
-        message: 'Employee not found.',
-      });
+      if (req.file) removeUploadedFile("/uploads/" + req.file.filename);
+      return res.status(404).json({ status: false, message: "Employee not found." });
     }
-
     if (employee.user.toString() !== req.user._id.toString()) {
-      logger.warn(
-        `Authorization denied: User ${req.user.username} attempted to update employee ${employee._id} owned by ${employee.user}`
-      );
-      return res.status(403).json({
-        status: false,
-        message: 'Forbidden: You do not have permission to update this employee.',
-      });
+      if (req.file) removeUploadedFile("/uploads/" + req.file.filename);
+      logger.warn("Unauthorized update attempt on employee " + req.params.eid + " by user " + req.user._id);
+      return res.status(403).json({ status: false, message: "Access denied. You do not own this employee record." });
     }
-
-    const allowedFields = [
-      'first_name',
-      'last_name',
-      'email',
-      'position',
-      'salary',
-      'date_of_joining',
-      'department',
-    ];
-
-    allowedFields.forEach((field) => {
-      if (req.body[field] !== undefined) {
-        employee[field] = req.body[field];
-      }
+    ["first_name", "last_name", "email", "position", "salary", "date_of_joining", "department"].forEach((field) => {
+      if (req.body[field] !== undefined) employee[field] = field === "salary" ? Number(req.body[field]) : req.body[field];
     });
-
+    if (req.file) {
+      const oldPicture = employee.profile_picture;
+      employee.profile_picture = "/uploads/" + req.file.filename;
+      if (oldPicture) removeUploadedFile(oldPicture);
+    }
     await employee.save();
-    logger.info(`User ${req.user.username} updated employee ${employee._id}`);
-
-    return res.status(200).json({
-      message: 'Employee details updated successfully.',
-      employee_id: employee._id,
-      employee,
-    });
-  } catch (error) {
-    next(error);
+    logger.info("Employee updated (" + employee._id + ") by user " + req.user._id);
+    return res.status(200).json({ message: "Employee details updated successfully.", employee: formatEmployee(employee) });
+  } catch (err) {
+    if (req.file) removeUploadedFile("/uploads/" + req.file.filename);
+    next(err);
   }
 };
 
-const deleteEmployee = async (req, res, next) => {
+exports.deleteEmployee = async (req, res, next) => {
   try {
     const { eid } = req.query;
     const employee = await Employee.findById(eid);
-
-    if (!employee) {
-      return res.status(404).json({
-        status: false,
-        message: 'Employee not found.',
-      });
-    }
-
+    if (!employee) return res.status(404).json({ status: false, message: "Employee not found." });
     if (employee.user.toString() !== req.user._id.toString()) {
-      logger.warn(
-        `Authorization denied: User ${req.user.username} attempted to delete employee ${employee._id} owned by ${employee.user}`
-      );
-      return res.status(403).json({
-        status: false,
-        message: 'Forbidden: You do not have permission to delete this employee.',
-      });
+      logger.warn("Unauthorized delete attempt on employee " + eid + " by user " + req.user._id);
+      return res.status(403).json({ status: false, message: "Access denied. You do not own this employee record." });
     }
-
-    await Employee.deleteOne({ _id: employee._id });
-    logger.info(`User ${req.user.username} deleted employee ${eid}`);
-
+    const oldPicture = employee.profile_picture;
+    await employee.deleteOne();
+    if (oldPicture) removeUploadedFile(oldPicture);
+    logger.info("Employee deleted (" + eid + ") by user " + req.user._id);
     return res.status(204).send();
-  } catch (error) {
-    next(error);
-  }
-};
-
-module.exports = {
-  getAllEmployees,
-  createEmployee,
-  getEmployeeById,
-  updateEmployee,
-  deleteEmployee,
+  } catch (err) { next(err); }
 };
