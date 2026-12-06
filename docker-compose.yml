@@ -57,7 +57,7 @@ services:
       context: ./frontend
       dockerfile: Dockerfile
       args:
-        VITE_API_BASE_URL: ${VITE_API_BASE_URL:-http://localhost:5000}
+        VITE_API_BASE_URL: ${VITE_API_BASE_URL:-http://localhost:5001}
     container_name: comp3123_ass2_frontend
     restart: unless-stopped
     ports:
