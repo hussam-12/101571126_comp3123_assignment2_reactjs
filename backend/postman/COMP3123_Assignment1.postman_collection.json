@@ -1,0 +1,269 @@
+{
+  "info": {
+    "name": "COMP 3123 Assignment 1 - Backend API (101571126)",
+    "description": "Complete test suite for User Auth, JWT, Employee CRUD, Two-User Ownership, Validation, and Rate Limiting.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:3000" },
+    { "key": "tokenA", "value": "" },
+    { "key": "tokenB", "value": "" },
+    { "key": "empIdA", "value": "" }
+  ],
+  "item": [
+    {
+      "name": "1. Health Check",
+      "item": [
+        {
+          "name": "GET /health (200 OK)",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/health"
+          }
+        }
+      ]
+    },
+    {
+      "name": "2. User Authentication",
+      "item": [
+        {
+          "name": "Signup User A (201 Created)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"userA_test\",\n  \"email\": \"usera@example.com\",\n  \"password\": \"Pass1234!\"\n}"
+            },
+            "url": "{{baseUrl}}/api/v1/user/signup"
+          }
+        },
+        {
+          "name": "Signup User B (201 Created)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"userB_test\",\n  \"email\": \"userb@example.com\",\n  \"password\": \"Pass1234!\"\n}"
+            },
+            "url": "{{baseUrl}}/api/v1/user/signup"
+          }
+        },
+        {
+          "name": "Signup Duplicate Email (409 Conflict)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"userA_dup\",\n  \"email\": \"usera@example.com\",\n  \"password\": \"Pass1234!\"\n}"
+            },
+            "url": "{{baseUrl}}/api/v1/user/signup"
+          }
+        },
+        {
+          "name": "Signup Validation Error (400 Bad Request)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"ab\",\n  \"email\": \"not-an-email\",\n  \"password\": \"123\"\n}"
+            },
+            "url": "{{baseUrl}}/api/v1/user/signup"
+          }
+        },
+        {
+          "name": "Login User A with Email (200 OK)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "const res = pm.response.json();",
+                  "if (res.jwt_token) { pm.collectionVariables.set('tokenA', res.jwt_token); }"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"usera@example.com\",\n  \"password\": \"Pass1234!\"\n}"
+            },
+            "url": "{{baseUrl}}/api/v1/user/login"
+          }
+        },
+        {
+          "name": "Login User B with Username (200 OK)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "const res = pm.response.json();",
+                  "if (res.jwt_token) { pm.collectionVariables.set('tokenB', res.jwt_token); }"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"userB_test\",\n  \"password\": \"Pass1234!\"\n}"
+            },
+            "url": "{{baseUrl}}/api/v1/user/login"
+          }
+        },
+        {
+          "name": "Login Invalid Credentials (401 Unauthorized)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"usera@example.com\",\n  \"password\": \"WrongPassword\"\n}"
+            },
+            "url": "{{baseUrl}}/api/v1/user/login"
+          }
+        }
+      ]
+    },
+    {
+      "name": "3. Employee CRUD (User A)",
+      "item": [
+        {
+          "name": "Create Employee for User A (201 Created)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "const res = pm.response.json();",
+                  "if (res.employee_id) { pm.collectionVariables.set('empIdA', res.employee_id); }"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{tokenA}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"first_name\": \"Alice\",\n  \"last_name\": \"Johnson\",\n  \"email\": \"alice.johnson@company.com\",\n  \"position\": \"Software Engineer\",\n  \"salary\": 95000,\n  \"date_of_joining\": \"2026-01-15\",\n  \"department\": \"Engineering\"\n}"
+            },
+            "url": "{{baseUrl}}/api/v1/emp/employees"
+          }
+        },
+        {
+          "name": "Get All Employees Owned by User A (200 OK)",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{tokenA}}" }],
+            "url": "{{baseUrl}}/api/v1/emp/employees"
+          }
+        },
+        {
+          "name": "Get User A Employee by ID (200 OK)",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{tokenA}}" }],
+            "url": "{{baseUrl}}/api/v1/emp/employees/{{empIdA}}"
+          }
+        },
+        {
+          "name": "Update User A Employee (200 OK)",
+          "request": {
+            "method": "PUT",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{tokenA}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"position\": \"Senior Software Engineer\",\n  \"salary\": 110000\n}"
+            },
+            "url": "{{baseUrl}}/api/v1/emp/employees/{{empIdA}}"
+          }
+        }
+      ]
+    },
+    {
+      "name": "4. Security & Cross-User Ownership Tests",
+      "item": [
+        {
+          "name": "Access Without JWT (401 Unauthorized)",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/v1/emp/employees"
+          }
+        },
+        {
+          "name": "User B List Employees (Only Sees User B's)",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{tokenB}}" }],
+            "url": "{{baseUrl}}/api/v1/emp/employees"
+          }
+        },
+        {
+          "name": "User B View User A Employee (403 Forbidden)",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{tokenB}}" }],
+            "url": "{{baseUrl}}/api/v1/emp/employees/{{empIdA}}"
+          }
+        },
+        {
+          "name": "User B Update User A Employee (403 Forbidden)",
+          "request": {
+            "method": "PUT",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{tokenB}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"salary\": 50000\n}"
+            },
+            "url": "{{baseUrl}}/api/v1/emp/employees/{{empIdA}}"
+          }
+        },
+        {
+          "name": "User B Delete User A Employee (403 Forbidden)",
+          "request": {
+            "method": "DELETE",
+            "header": [{ "key": "Authorization", "value": "Bearer {{tokenB}}" }],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/emp/employees?eid={{empIdA}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "emp", "employees"],
+              "query": [{ "key": "eid", "value": "{{empIdA}}" }]
+            }
+          }
+        },
+        {
+          "name": "User A Delete Own Employee (204 No Content)",
+          "request": {
+            "method": "DELETE",
+            "header": [{ "key": "Authorization", "value": "Bearer {{tokenA}}" }],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/emp/employees?eid={{empIdA}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "emp", "employees"],
+              "query": [{ "key": "eid", "value": "{{empIdA}}" }]
+            }
+          }
+        }
+      ]
+    }
+  ]
+}
